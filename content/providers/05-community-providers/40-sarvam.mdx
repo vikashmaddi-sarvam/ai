@@ -1,127 +1,270 @@
 ---
-title: 'Sarvam'
+title: 'Sarvam AI'
 description: 'Learn how to use the Sarvam AI provider for the AI SDK.'
 ---
 
-# Sarvam Provider
+# Sarvam AI Provider
 
-The Sarvam AI Provider is a library developed to integrate with the AI SDK. This library brings Speech to Text (STT) capabilities to your applications, allowing for seamless interaction with audio and text data.
+The [Sarvam AI provider](https://github.com/sarvamai/sarvam-ai-sdk) is an official community provider that lets you use [Sarvam AI](https://sarvam.ai) models with the AI SDK. It covers chat completion, text-to-speech, speech-to-text, translation, transliteration, and language identification.
 
 ## Setup
 
-The Sarvam provider is available in the `sarvam-ai-provider` module. You can install it with:
+The Sarvam AI provider is available in the `sarvam-ai-sdk` module. Install it with:
 
-<InstallPackages packages="sarvam-ai-provider" />
+<InstallPackages packages="sarvam-ai-sdk" />
+
+Sarvam AI SDK versions track specific AI SDK major versions. Install matching versions:
+
+| Sarvam AI SDK     | AI SDK |
+| ----------------- | ------ |
+| `0.4.x` (current) | `7.x`  |
+| `0.3.x`           | `6.x`  |
+| `0.2.x`           | `5.x`  |
+| `0.1.x`           | `4.x`  |
 
 ## Provider Instance
 
-First, get your **Sarvam API Key** from the [Sarvam Dashboard](https://dashboard.sarvam.ai/auth/signin).
+Get a Sarvam API key from the [Sarvam Dashboard](https://dashboard.sarvam.ai/) and set it as an environment variable:
 
-Then initialize `Sarvam` in your application:
+```bash filename=".env"
+SARVAM_API_KEY="your_api_key"
+```
+
+Then import the default provider instance:
 
 ```ts
-import { createSarvam } from 'sarvam-ai-provider';
+import { sarvam } from 'sarvam-ai-sdk';
+```
 
-const sarvam = createSarvam({
-  headers: {
-    'api-subscription-key': 'YOUR_API_KEY',
-  },
+To pass an API key explicitly, create a provider instance:
+
+```ts
+import { createSarvam } from 'sarvam-ai-sdk';
+
+const sarvam = createSarvam({ apiKey: 'your_api_key' });
+```
+
+## Chat Completion
+
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText } from 'ai';
+
+const { text } = await generateText({
+  model: sarvam('sarvam-105b'),
+  prompt: "Translate this to Malayalam: 'Keep cooking, guys'",
+});
+
+console.log(text);
+```
+
+### Chat Completion V2
+
+Chat requests use the OpenAI-compatible `/v2` endpoint (`https://api.sarvam.ai/v2/chat/completions`) by default. It serves `sarvam-105b`, `sarvam-105b-conversations`, `glm5.3`, `glm5.3-flash`, `gemma4`, `deepseekv4.1-flash-1017`, and `deepseekv4.1-flash-1017-interactive`:
+
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText } from 'ai';
+
+const { text } = await generateText({
+  model: sarvam('glm5.3', { reasoning_effort: 'high' }),
+  prompt: 'Explain quantum computing in one sentence.',
 });
 ```
 
-<Note>
-  The `api-subscription-key` needs to be passed in headers. Consider using
-  `YOUR_API_KEY` as environment variables for security.
-</Note>
-
-- Transcribe speech to text
+To use the legacy `/v1` endpoint, which serves only `sarvam-105b` and `sarvam-105b-conversations`, set `version: 'v1'`:
 
 ```ts
+import { sarvam } from 'sarvam-ai-sdk';
+
+const model = sarvam('sarvam-105b', { version: 'v1' });
+```
+
+`reasoning_effort` accepts `low`, `medium`, `high`, `max`, and `none`. Supported values vary by model: `glm5.3` and `glm5.3-flash` accept `low`, `high`, and `max`; `deepseekv4.1-flash-1017` accepts `low`, `high`, and `max`; `sarvam-105b` accepts `low`, `medium`, and `high`; `gemma4` answers directly by default and reasons when you set `low`, `high`, or `max`; `sarvam-105b-conversations` accepts the field but ignores it. `none` turns reasoning off on `sarvam-105b` and `deepseekv4.1-flash-1017`. The AI SDK `reasoning` call option is also supported.
+
+### Streaming
+
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
+import { streamText } from 'ai';
+
+const { textStream } = streamText({
+  model: sarvam('sarvam-105b'),
+  prompt: 'Write a short story about a robot.',
+});
+
+for await (const textPart of textStream) {
+  process.stdout.write(textPart);
+}
+```
+
+### Tool Calling
+
+```ts
+import { z } from 'zod';
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText, tool } from 'ai';
+
+const result = await generateText({
+  model: sarvam('sarvam-105b'),
+  tools: {
+    weather: tool({
+      description: 'Get the weather in a location',
+      inputSchema: z.object({
+        location: z.string(),
+      }),
+      execute: async ({ location }) => ({
+        location,
+        temperature: 72 + Math.floor(Math.random() * 21) - 10,
+      }),
+    }),
+  },
+  instructions: 'You are a helpful AI. Use tools when appropriate.',
+  prompt: 'What is the weather in Kochi?',
+});
+
+console.log(result.toolResults);
+```
+
+### Structured Output
+
+```ts
+import { z } from 'zod';
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText, Output } from 'ai';
+
+const { output } = await generateText({
+  model: sarvam('sarvam-105b'),
+  output: Output.object({
+    name: 'Recipe',
+    description: 'A recipe with a name, ingredients, and steps',
+    schema: z.object({
+      recipe: z.object({
+        name: z.string(),
+        ingredients: z.array(z.string()),
+        steps: z.array(z.string()),
+      }),
+    }),
+  }),
+  prompt: 'Generate a South Indian recipe, in Malayalam',
+});
+
+console.log(output);
+```
+
+## Text-to-Speech
+
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateSpeech } from 'ai';
+import { writeFile } from 'fs/promises';
+
+const { audio } = await generateSpeech({
+  model: sarvam.speech('bulbul:v3', 'ml-IN'),
+  text: 'പാചകം തുടരൂ, സുഹൃത്തുക്കളേ',
+});
+
+await writeFile('./output.wav', Buffer.from(audio.base64, 'base64'));
+```
+
+## Speech-to-Text
+
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
 import { transcribe } from 'ai';
 import { readFile } from 'fs/promises';
 
-await transcribe({
-  model: sarvam.transcription('saarika:v2'),
-  audio: await readFile('./src/transcript-test.mp3'),
-  providerOptions: {
-    sarvam: {
-      language_code: 'en-IN',
-    },
-  },
+const { text } = await transcribe({
+  model: sarvam.transcription('saaras:v3', 'en-IN'),
+  audio: await readFile('./input.wav'),
 });
+
+console.log(text);
 ```
 
-## Features
-
-### Changing parameters
-
-- Change language_code
-
-```ts
-providerOptions: {
-    sarvam: {
-      language_code: 'en-IN',
-    },
-  },
-```
+## Text Processing
 
 <Note>
-  `language_code` specifies the language of the input audio and is required for
-  accurate transcription. • It is mandatory for the `saarika:v1` model (this
-  model does not support `unknown`). • It is optional for the `saarika:v2`
-  model. • Use `unknown` when the language is not known; in that case, the API
-  will auto‑detect it. Available options: `unknown`, `hi-IN`, `bn-IN`, `kn-IN`,
-  `ml-IN`, `mr-IN`, `od-IN`, `pa-IN`, `ta-IN`, `te-IN`, `en-IN`, `gu-IN`.
+  Text processing only reads `prompt` and `role: user` messages. `system` and
+  `assistant` messages pass through unchanged.
 </Note>
 
-- with_timestamps?
+### Translation
 
 ```ts
-providerOptions: {
-  sarvam: {
-    with_timestamps: true,
-  },
-},
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText } from 'ai';
+
+const result = await generateText({
+  model: sarvam.translation('mayura:v1', {
+    from: 'ml-IN',
+    to: 'en-IN',
+  }),
+  prompt: 'ഇതൊക്കെ ശ്രദ്ധിക്കണ്ടേ അംബാനെ?',
+});
+
+console.log(result.text);
 ```
 
-<Note>
-  `with_timestamps` specifies whether to include start/end timestamps for each
-  word/token. • Type: boolean • When true, each word/token will include
-  start/end timestamps. • Default: false
-</Note>
-
-- with_diarization?
+### Transliteration
 
 ```ts
-providerOptions: {
-  sarvam: {
-    with_diarization: true,
-  },
-},
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText } from 'ai';
+
+const result = await generateText({
+  model: sarvam.transliterate({
+    to: 'ml-IN',
+    from: 'en-IN',
+  }),
+  prompt: 'eda mone, happy alle?',
+});
+
+console.log(result.text);
 ```
 
-<Note>
-  `with_diarization` enables speaker diarization (Beta). • Type: boolean • When
-  true, enables speaker diarization. • Default: false
-</Note>
-
-- num_speakers?
+### Language Identification
 
 ```ts
-providerOptions: {
-  sarvam: {
-    with_diarization: true,
-    num_speakers: 2,
-  },
-},
+import { sarvam } from 'sarvam-ai-sdk';
+import { generateText } from 'ai';
+
+const result = await generateText({
+  model: sarvam.languageIdentification(),
+  prompt: 'ബുദ്ധിയാണ് സാറേ ഇവൻ്റെ മെയിൻ',
+});
+
+console.log(result.text);
 ```
 
-<Note>
-  `num_speakers` sets the number of distinct speakers to detect (only when
-  `with_diarization` is true). • Type: number | null • Number of distinct
-  speakers to detect. • Default: null
-</Note>
+## Available APIs
 
-## References
+```ts
+import { sarvam } from 'sarvam-ai-sdk';
 
-- [Sarvam API Docs](https://docs.sarvam.ai/api-reference-docs/endpoints/speech-to-text)
+// Chat completion
+sarvam('sarvam-105b');
+sarvam.languageModel('sarvam-105b');
+sarvam.chat('sarvam-105b');
+
+// Text-to-speech
+sarvam.speech('bulbul:v3', 'ml-IN');
+
+// Speech-to-text
+sarvam.transcription('saaras:v3', 'en-IN');
+
+// Translation
+sarvam.translation('mayura:v1', { from: 'en-IN', to: 'ml-IN' });
+
+// Transliteration
+sarvam.transliterate({ to: 'ml-IN', from: 'en-IN' });
+
+// Language identification
+sarvam.languageIdentification();
+```
+
+## Additional Resources
+
+- [Sarvam Dashboard](https://dashboard.sarvam.ai/)
+- [Sarvam API documentation](https://docs.sarvam.ai)
+- [Sarvam AI SDK repository](https://github.com/sarvamai/sarvam-ai-sdk)
